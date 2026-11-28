@@ -42,20 +42,32 @@ jobs:
             echo "PHP ", PHP_VERSION, PHP_ZTS ? " ZTS" : " NTS", PHP_EOL;'
 
       # Raven is vendored in ext-raven; on Linux it compiles against the X11 headers alone.
-      - name: Install the X11 headers (Linux)
+      # GStreamer is for ext-gstreamer and the gstreamer video driver's cases (playbin, the
+      # MP4 demuxer and the H.264 and AAC decoders).
+      - name: Install the X11 headers and GStreamer (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libx11-dev pkg-config
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libx11-dev pkg-config \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
 
-      - name: Build ext-raven
+      - name: Install GStreamer (macOS)
+        if: runner.os == 'macOS'
+        run: brew install gstreamer pkgconf
+
+      - name: Build ext-raven and ext-gstreamer
         run: |
           # Linux's scan directory is root's; Homebrew's PHP 8.5 has its own compiled in but not created.
           sudo=$([ "$RUNNER_OS" = Linux ] && echo sudo || true)
           scan_dir="$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')"
           $sudo mkdir -p "$scan_dir"
-          git clone --depth 1 --branch 0.11.x https://github.com/php-io-extensions/raven.git ../ext-raven
-          (cd ../ext-raven && phpize && ./configure --enable-raven && make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)")
-          echo "extension=$(cd ../ext-raven && pwd)/modules/raven.so" | $sudo tee "$scan_dir/99-raven.ini"
-          php --ri raven | head -3
+          for ext in raven gstreamer; do
+            git clone --depth 1 --branch 0.11.x "https://github.com/php-io-extensions/$ext.git" "../ext-$ext"
+            (cd "../ext-$ext" && phpize && ./configure "--enable-$ext" && make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)")
+            echo "extension=$(cd "../ext-$ext" && pwd)/modules/$ext.so" | $sudo tee "$scan_dir/99-$ext.ini"
+            php --ri "$ext" | head -3
+          done
 
       - name: Checkout venusian/topside
         run: git clone --depth 1 --branch 0.11.x https://github.com/VenusianPHP/topside.git ../topside
