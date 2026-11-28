@@ -2,7 +2,8 @@
 
 ## 2026-11-28
 
-* **Creation**: [Video on Linux - the gstreamer driver](/design/video-gstreamer.md): a draft design, waiting for approval. On Linux Raven has no web view, so a video view has no player; the design adds a `gstreamer` driver (jovian/venusian-gstreamer's playbin into an appsink, the newest RGBA frame to a viewport's texture after each pump, the viewport realtime while it plays) and a control bar. Measured on Ubuntu 24.04: 1280 x 720 at 30 fps with sound, 13% of one core. No code yet.
+* **Version**: 0.11.1 in composer.json, with ext-raven `^0.11.1`; nothing else changed.
+* **New**: [Video on Linux - the gstreamer driver](/design/video-gstreamer.md), approved and built: the `gstreamer` video driver, the default on Linux (`raven.video.driver`, [Config](/api/config.md)). jovian/venusian-gstreamer's playbin into an RGBA appsink; after each pump the window calls `frame()` on every view with a player, which puts the frame due now (the preroll while paused) in a viewport's texture, the viewport realtime while it plays; a bar of play or pause, a slider that seeks on release and ends at the duration once known, the time and a sound button (Lucide icons in `resources/icons/`). Needs ext-gstreamer f9a0584 for the preroll pull; jovian/venusian-gstreamer is a suggestion. [UI primitives](/architecture/ui-primitives.md), README. Video tests under the null renderer: Mac 18 passed, 10 skipped, NTS and ZTS; Ubuntu 24.04 16 passed, 12 skipped. Checked by Angel in stargazer2 on macOS and Ubuntu 24.04.
 
 ## 2026-11-27
 

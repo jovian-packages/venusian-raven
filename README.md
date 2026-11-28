@@ -15,7 +15,7 @@ Raven is a retained-mode GUI toolkit in C with its own Vulkan renderer and nativ
 
 Linux and macOS. Raven loads the Vulkan loader itself (MoltenVK on macOS).
 
-Need video? A video view plays an https URL through the player you pick in config. The default plays it in Raven's system web view on macOS; Raven has no web view on Linux, so there the driver refuses to load and a video view answers every source with a failure.
+Need video? A video view plays a file or an https URL through the player you pick in config. On macOS the default plays it in Raven's system web view; on Linux, where Raven has no web view, the default is a GStreamer player (with ext-gstreamer and `jovian/venusian-gstreamer`) whose frames Raven draws like any widget, under a play, position, time and sound bar.
 
 Prefer a native toolkit? Reach for `jovian/venusian-qt`, `jovian/venusian-gtk` or `jovian/venusian-appkit` and keep the same views.
 

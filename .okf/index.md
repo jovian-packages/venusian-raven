@@ -16,4 +16,4 @@ okf_version: "0.2"
 # Design
 
 * [Video](design/video.md) - Approved, built: a video manager with drivers in this package and one built-in driver, 'webview' (Raven's system web view, made on macOS only); a view that pauses when it stops being shown; the build stages.
-* [Video on Linux - the gstreamer driver](design/video-gstreamer.md) - Draft, waiting for approval: GStreamer's playbin into an appsink, the newest frame to a Raven viewport's texture after each pump, a control bar of Raven's own; measured on Ubuntu 24.04.
+* [Video on Linux - the gstreamer driver](design/video-gstreamer.md) - Approved, built: GStreamer's playbin into an appsink, the newest frame (the preroll while paused) to a Raven viewport's texture after each pump, a control bar of Raven's own; the default on Linux; measured on Ubuntu 24.04.

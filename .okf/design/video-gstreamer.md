@@ -3,8 +3,8 @@ type: Design
 title: Video on Linux - the gstreamer driver
 description: The design for TKVideo on Raven on Linux - a 'gstreamer' video driver in this package, jovian/venusian-gstreamer's playbin drawing into an appsink whose newest frame goes to a Raven viewport's texture after each pump, with a control bar of Raven's own; what was measured on Ubuntu 24.04; and the build stages.
 tags: [raven, toolkits, video, design, linux, gstreamer]
-status: draft
-generated: { by: claude-opus/5.5, at: 2026-11-28T23:30:00Z }
+status: approved
+generated: { by: claude-opus/5.5, at: 2026-11-28T23:55:00Z }
 sources:
   - id: video-design
     resource: design/video.md
@@ -32,9 +32,9 @@ sources:
     title: Raven::pump() (sliced waits on Linux, raven.wait_slice_ms)
 ---
 
-# Status: draft, waiting for approval
+# Status: approved, built
 
-No code is written. Approval builds every stage below.
+Angel approved this document on 2026-11-28 and it is built in this package, with two bindings added to ext-gstreamer (`gst_app_sink_pull_preroll`, `gst_app_sink_try_pull_preroll`, f9a0584). Angel checked stargazer2 with `TOOLKIT_DRIVER=raven` on the Mac (`RAVEN_VIDEO_DRIVER=gstreamer`) and on Ubuntu 24.04 (the default): library videos, APOD mp4 days and recordings play with sound, and seek. What building it changed from the draft is in [As built](#as-built).
 
 # The problem
 
@@ -50,7 +50,7 @@ GStreamer plays the media: jovian/venusian-gstreamer's `GstreamerPlayer`, the pl
 | Viewport native child window (`Rviewport_set_native`) and a GStreamer overlay sink on its X11 window | Rejected. Raven's header: "Raven cannot draw over or clip that area". The same fault as Qt's `QVideoWidget` on xcb, which stayed in place while its scroll view scrolled until venusian-qt 9b8f078 moved it into a `QGraphicsView`. |
 | Viewport draw callback | Rejected. The callback runs on Raven's render thread, where PHP cannot run. |
 
-Every call is bound already: ext-raven's `Rviewport_set_texture`, `Rviewport_set_stretch`, `Rviewport_set_realtime`, `Rtexture_create_from_pixels`, `Rtexture_update`, `Rtexture_destroy`, `Rtexture_create_from_svg`; ext-gstreamer's `gst_app_sink_try_pull_sample`, `gst_sample_get_buffer`, `gst_sample_get_caps`, `gst_buffer_map` (`GstMapInfo::$data`), `gst_buffer_unmap`, `gst_video_info_new`, `gst_video_info_from_caps`. No binding is added in either extension.
+Every Raven call is bound already: ext-raven's `Rviewport_set_texture`, `Rviewport_set_stretch`, `Rviewport_set_realtime`, `Rtexture_create_from_pixels`, `Rtexture_update`, `Rtexture_destroy`, `Rtexture_create_from_svg`; ext-gstreamer's `gst_app_sink_try_pull_sample`, `gst_sample_get_buffer`, `gst_sample_get_caps`, `gst_buffer_map` (`GstMapInfo::$data`), `gst_buffer_unmap`, `gst_video_info_new`, `gst_video_info_from_caps`, `gst_sample_unref`. ext-gstreamer gains the appsink's preroll pull (see [As built](#as-built)).
 
 # Measured
 
@@ -118,3 +118,15 @@ Raven has no media widget and no transport, so the player draws one while the vi
 1. The driver and the player: `GstreamerVideoDriver`, `GstreamerVideoPlayer`, `frame()` on `RavenVideoPlayer` and from `settle()`, the manager's `createGstreamerDriver()`, the config default, the suggest in `composer.json`, the two icons and their license. The tests above.
 2. The [video design](/design/video.md) and [UI primitives](/architecture/ui-primitives.md) say Linux plays through `gstreamer`; [Config](/api/config.md) the new default; the README; the log.
 3. stargazer2 on gamingpc with `TOOLKIT_DRIVER=raven`: requires jovian/venusian-gstreamer (a path repository, as its other packages are); a library video, an APOD mp4 day and a recording play with sound, scroll with the page and clip to the drawer's rounded frame, and stop when the drawer closes. That check is Angel's.
+
+# As built
+
+* **Missing pieces throw.** The driver checks ext-gstreamer, jovian/venusian-gstreamer, `gst_init_check()` and the `appsink` element when it is made, and a missing one throws a `RuntimeException` naming what to install, as GTK's `gstreamer` driver does: `RavenVideo` catches `VideoDriverUnsupported` alone, for a system with no player.
+* **Frames for every view with a player.** `RavenWindow` keeps a second list beside the shown list: `watchFrames()` from the player's making to its release, so a paused view gets the frame a load or a seek prerolls. The webview player's `frame()` does nothing.
+* **The paused frame.** A paused appsink holds the frame it prerolled and `gst_app_sink_try_pull_sample` does not hand it over; `gst_app_sink_try_pull_preroll` does, once, and a sample pulled before it while paused drops it (measured). ext-gstreamer did not bind the preroll pull; it does now. `frame()` pulls the preroll first while paused and the sample while playing, and does not upload a frame whose timestamp is the one in the texture.
+* **Samples are unreffed.** ext-gstreamer frees no native object with its PHP object, so `frame()` calls `gst_sample_unref()` after each one; without it every frame leaked (3.7 MB at 720p).
+* **The slider seeks on release.** A flushing seek made while another is on its way blocks the PHP thread until GStreamer takes it, 86 to 132 ms on a network source (Ubuntu 24.04, measured), and Raven reports every pointer move of a drag: dragging froze the window. `Rwidget_set_event_callback` on the slider sees the press and the release (the slider holds the pointer, so the release reaches it anywhere); held, the slider shows its time and the player's position does not move it; the release seeks once. A keyboard step seeks at once.
+* **The slider's range follows the duration.** A network mp3 reports no duration until it plays (GStreamer 1.24.2: none at load and while paused, 3905 s after 3 s of playing; an mp4 has its duration once loaded), so the range is set whenever the bar shows the position, not once at load.
+
+Tests: `tests/Windowless/VideoTest.php` runs its player cases on both drivers (the `video drivers` dataset), plus three gstreamer cases (the viewport and the bar; a file's frame in the texture at 160 x 120 before it plays, then played to its end; the slider's end at the duration); `tests/Windowless/VideoManagerTest.php` the Linux default and the driver's player. Under the null renderer, `--filter='VideoTest|VideoManagerTest'` on the Windowless suite: Mac 18 passed, 10 skipped (the webview cases and the Linux ones), NTS and ZTS; Ubuntu 24.04 16 passed, 12 skipped (the macOS ones).
+

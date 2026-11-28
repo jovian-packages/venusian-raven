@@ -191,14 +191,13 @@ final class GstreamerVideoPlayer implements RavenVideoPlayer, GstreamerPlayerLis
             return;
         }
 
-        // Playing, the appsink hands over the frame due now; paused, it holds the frame a load or
-        // a seek prerolled, handed over again on every pull, so the same frame is not drawn twice.
+        // Playing, the appsink hands over the frame due now; paused, the frame a load or a seek
+        // prerolled, once, and only if it is asked for first: a sample pulled while paused drops
+        // it (measured). Playing from there hands over that frame again: it is not drawn twice.
         $sink = $this->player->videoSink();
         if (! is_null($sink)) {
-            $sample = gst_app_sink_try_pull_sample($sink, 0);
-            if (is_null($sample) && ! $this->player->isPlaying()) {
-                $sample = gst_app_sink_try_pull_preroll($sink, 0);
-            }
+            $sample = $this->player->isPlaying() ? null : gst_app_sink_try_pull_preroll($sink, 0);
+            $sample ??= gst_app_sink_try_pull_sample($sink, 0);
             if (! is_null($sample)) {
                 $this->show($sample);
                 // The PHP object going does not release the sample: only its unref does.

@@ -4,7 +4,7 @@ title: Video
 description: The design for TKVideo on Raven - a video manager with drivers inside this package and one built-in driver, 'webview' (Raven's system web view, today's RavenVideo moved into a driver), made on macOS only; a view that pauses when it stops being shown; what Raven gives and what it does not; and the build stages.
 tags: [raven, toolkits, video, design]
 status: approved
-generated: { by: claude-fable/5.2, at: 2026-11-27T17:56:49Z }
+generated: { by: claude-opus/5.5, at: 2026-11-28T23:55:00Z }
 sources:
   - id: tkvideo
     resource: ../../venusian/topside/src/Surface/Toolkits/UI/TKVideo.php
@@ -163,6 +163,6 @@ This is in the view, not the player, so it holds for every driver, as on Qt.
 
 # Not in this work
 
-* A driver for Linux. Raven has no web view there. It is its own design when the work moves to Linux, and it goes in with `createXDriver()` or `extend()` and nothing else changes.
+* A driver for Linux. Raven has no web view there. Built 2026-11-28 as its own design, [Video on Linux - the gstreamer driver](/design/video-gstreamer.md), with `createGstreamerDriver()`.
 * Local files in the `webview` driver. They need Raven's library to report a failure's domain and code and to take a script at document start.
 * A mail that says "ready to play": its own topside design, as on AppKit.

@@ -1,7 +1,7 @@
 {
     "name": "jovian/venusian-raven",
     "description": "Raven toolkit driver for Venusian Topside: opens Raven windows and builds Topside's primitives from Raven widgets through ext-raven.",
-    "version": "0.11.0",
+    "version": "0.11.1",
     "type": "library",
     "keywords": [
         "framework",
@@ -26,7 +26,7 @@
     ],
     "require": {
         "php": "~8.4.27||^8.5.12",
-        "ext-raven": "^0.11.0",
+        "ext-raven": "^0.11.1",
         "venusian-surface/toolkits": "^0.11.0",
         "venusian-surface/contracts": "^0.11.0",
         "venusian-voyager/nuts-and-bolts": "^0.11.0"
