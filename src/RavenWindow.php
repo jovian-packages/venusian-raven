@@ -15,6 +15,7 @@ use Surface\Contracts\Toolkits\UI\TKColumn as ColumnContract;
 use WeakMap;
 use WeakReference;
 use Jovian\Toolkits\Raven\UI\RavenLabel;
+use Jovian\Toolkits\Raven\UI\RavenVideo;
 
 /**
  * A Raven window (Rwindow_create, hidden until present()). Its content widget is a vertical box
@@ -70,6 +71,12 @@ class RavenWindow extends ToolkitWindow
     /** @var WeakMap<object, true>|null the views that report their size: asked after each pump */
     private ?WeakMap $sized = null;
 
+    /** @var WeakMap<RavenVideo, true>|null the videos that play: asked after each pump whether they are shown */
+    private ?WeakMap $showing = null;
+
+    /** @var WeakMap<RavenVideo, true>|null the videos with a player: each shows its frame after each pump */
+    private ?WeakMap $framing = null;
+
     public function __construct(
         string $name,
         RavenSession $session,
@@ -79,6 +86,15 @@ class RavenWindow extends ToolkitWindow
         ?RavenWindow $parent = null,
     ) {
         parent::__construct($name, $session, $driver, $width, $height, $parent);
+    }
+
+    /**
+     * The driver this window was opened by.
+     */
+    public function adapter(): RavenAdapterDriver
+    {
+        /** @var RavenAdapterDriver */
+        return $this->adapter;
     }
 
     /** A child presents its parent first when the parent is not shown. */
@@ -197,6 +213,26 @@ class RavenWindow extends ToolkitWindow
             $view->checkSize();
         }
 
+        // A video's player that draws its own frames shows the one due now. Taken first, as a
+        // report it reads can remove the view.
+        $framing = [];
+        foreach ($this->framing ?? [] as $video => $_) {
+            $framing[] = $video;
+        }
+        foreach ($framing as $video) {
+            $video->frame();
+        }
+
+        // Nor of visibility: a video that plays pauses once it is no longer shown. Taken first,
+        // as a video stops being watched when it pauses.
+        $playing = [];
+        foreach ($this->showing ?? [] as $video => $_) {
+            $playing[] = $video;
+        }
+        foreach ($playing as $video) {
+            $video->checkShown();
+        }
+
         $active = $this->isActive();
         if ($active && ! $this->active) {
             // Raven shows the active window's bar itself; this tells topside whose bar answers.
@@ -247,6 +283,44 @@ class RavenWindow extends ToolkitWindow
     public function unwatchSize(object $view): void
     {
         unset($this->sized[$view]);
+    }
+
+    /**
+     * Ask $video after each pump whether it is still shown, while it plays.
+     *
+     * @internal RavenVideo
+     */
+    public function watchShown(RavenVideo $video): void
+    {
+        $this->showing ??= new WeakMap();
+        $this->showing[$video] = true;
+    }
+
+    /**
+     * @internal RavenVideo
+     */
+    public function unwatchShown(RavenVideo $video): void
+    {
+        unset($this->showing[$video]);
+    }
+
+    /**
+     * Have $video show its player's frame after each pump, from its player's making to its release.
+     *
+     * @internal RavenVideo
+     */
+    public function watchFrames(RavenVideo $video): void
+    {
+        $this->framing ??= new WeakMap();
+        $this->framing[$video] = true;
+    }
+
+    /**
+     * @internal RavenVideo
+     */
+    public function unwatchFrames(RavenVideo $video): void
+    {
+        unset($this->framing[$video]);
     }
 
     /** WindowScaleChanged when the scale differs from the last posted. */

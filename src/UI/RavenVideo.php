@@ -2,242 +2,234 @@
 
 namespace Jovian\Toolkits\Raven\UI;
 
-use WeakReference;
 use Surface\Toolkits\UI\TKVideo;
+use Jovian\Toolkits\Raven\RavenWindow;
+use Jovian\Toolkits\Raven\Video\RavenVideoDriver;
+use Jovian\Toolkits\Raven\Video\RavenVideoPlayer;
+use Jovian\Toolkits\Raven\Video\RavenVideoListener;
+use Jovian\Toolkits\Raven\Video\VideoDriverUnsupported;
 use Jovian\Toolkits\Raven\UI\Concerns\RavenNative;
 
 /**
- * A video view on Raven's system web view (Rsystem_web_view_create: WKWebView on macOS)
- * showing one <video> element, Raven having no media widget of its own. The element plays
- * audio files too, and its controls are the web engine's own transport. Where Raven has no
- * web view (every platform but Apple's) supported() is false and topside never calls a hook.
+ * A video view. The player is made by the video manager's driver (raven.video.driver): this
+ * view places the player's widget and hands it every call. What the player reports comes back
+ * through RavenVideoListener and is posted as Topside's video mail; a muting the player's own
+ * transport makes is this view's muting too.
  *
- * The page reports the element's events with window.raven.postMessage (Raven's message
- * callback): playing, pause, ended and error become playing(), paused(), ended() and failed(),
- * and every report carries the position and the duration, which position() and duration()
- * read. A pause the element reports at its end is not a pause: WebKit sends it before ended,
- * with the position already at the duration, so a pause there is dropped. What the
- * view is told goes to the element with Rsystem_web_view_run_javascript once the page has
- * loaded; until then it waits, and the page is built with the muting, looping and controls
- * already set.
+ * The view asks the manager for its driver once. A driver made on a system it has no player
+ * for throws VideoDriverUnsupported (the 'webview' driver off macOS): the view catches it and
+ * has no player, and so has a driver that is made but cannot play here (supported() false).
+ * The view is then an empty box that lays out like any primitive, supported() is false, and
+ * topside answers every source with VideoFailed (TKVideo::NO_PLAYER) itself. Every other throw
+ * (a driver name the manager does not know, a driver missing what it needs) goes on.
  *
- * A stream (http, https) loads as the page's HTML with the stream's origin as its base URL.
- * A file does not play: Raven's web view lets a page read files only in the page's own
- * folder (loadFileURL:allowingReadAccessToURL: on the page's folder; an HTML string has no
- * file access at all), so a file source posts VideoFailed with that reason. Playing local files
- * needs Raven's web view to take the folder a page may read.
+ * Raven reports no change of visibility, so while the media plays the view's window asks it
+ * after every pump whether it is still shown (checkShown()): when the view or a container above
+ * it is no longer visible (a drawer sliding away), the media pauses. It does not start again
+ * when it is shown again.
+ *
+ * A player that draws its frames itself (the 'gstreamer' driver's, into a texture) shows each
+ * one when the window calls frame() after a pump; the window does so for every view that has a
+ * player, playing or not, so a frame a load or a seek prerolls is shown too.
  */
-class RavenVideo extends TKVideo
+class RavenVideo extends TKVideo implements RavenVideoListener
 {
-    public const string NO_FILES = "Raven's web view reads no files outside the page it shows, so it plays streams (http, https) and no local file.";
-
     use RavenNative {
         releaseNative as private releaseWidget;
     }
 
-    /** The page has loaded: scripts reach the element. */
-    private bool $ready = false;
+    private ?RavenVideoPlayer $player = null;
 
-    /** @var list<string> scripts waiting for the page */
-    private array $waiting = [];
+    /** The driver; null when this system has no player for it. */
+    private ?RavenVideoDriver $driver = null;
 
-    private float $at = 0.0;
+    /** The manager was asked for the driver. */
+    private bool $asked = false;
 
-    private ?float $length = null;
+    /** The window asks after each pump whether the view is still shown. */
+    private bool $watching_shown = false;
 
     public function supported(): bool
     {
-        return Rsystem_web_view_is_supported() === R_TRUE;
+        return $this->driver()?->supported() ?? false;
     }
 
-    /**
-     * Both callbacks hold the primitive weakly: a strong capture would be a cycle through
-     * ext-raven's held callbacks that PHP's collector cannot see.
-     */
     protected function bootstrapNative(): void
     {
         if (! $this->supported()) {
-            // Raven's view would be a placeholder: an empty box lays out like any primitive.
+            // No player here: an empty box lays out like any primitive.
             $this->adoptNative(Rwidget_create(R_WIDGET_VBOX), wrapped: false);
 
             return;
         }
 
-        $this->adoptNative(Rsystem_web_view_create(), wrapped: false);
-
-        $self = WeakReference::create($this);
-        Rsystem_web_view_set_event_callback($this->control, static function (int $view, int $event, mixed $data) use ($self): void {
-            $video = $self->get();
-            if (is_null($video) || $video->isRemoved() || is_null($video->source)) {
-                return;
-            }
-
-            match ($event) {
-                R_SYSTEM_WEB_VIEW_LOADED => $video->pageLoaded(),
-                R_SYSTEM_WEB_VIEW_FAILED => $video->failed(self::text(Rsystem_web_view_get_error($view))),
-                default => null,
-            };
-        }, null);
-        Rsystem_web_view_set_message_callback($this->control, static function (int $view, ?string $message, mixed $data) use ($self): void {
-            $video = $self->get();
-            if (! is_null($video) && ! $video->isRemoved() && ! is_null($video->source)) {
-                $video->heard($message);
-            }
-        }, null);
+        $this->player = $this->driver->player($this);
+        $this->adoptNative($this->player->widget(), wrapped: false);
+        /** @var RavenWindow $window */
+        $window = $this->window();
+        $window->watchFrames($this);
     }
 
     /**
-     * The callbacks go first: ext-raven would otherwise hold them until it next sweeps.
+     * The player goes first, so a removed view hears nothing more.
      */
     protected function releaseNative(): void
     {
-        if ($this->control !== 0 && $this->supported() && Rwidget_is_valid($this->control) === R_TRUE) {
-            Rsystem_web_view_set_event_callback($this->control, null, null);
-            Rsystem_web_view_set_message_callback($this->control, null, null);
-            Rsystem_web_view_stop($this->control);
-            Rsystem_web_view_load_html($this->control, '', null);
+        $this->watchShown(false);
+        if (! is_null($this->player)) {
+            /** @var RavenWindow $window */
+            $window = $this->window();
+            $window->unwatchFrames($this);
         }
-
+        $this->player?->release();
+        $this->player = null;
         $this->releaseWidget();
-    }
-
-    private function pageLoaded(): void
-    {
-        $this->ready = true;
-        [$scripts, $this->waiting] = [$this->waiting, []];
-        foreach ($scripts as $script) {
-            Rsystem_web_view_run_javascript($this->control, $script, null, null);
-        }
-    }
-
-    /**
-     * One report from the page: {"event": ..., "position": s, "duration": s|null, "error": ...}.
-     * Anything else is not from the page this view built, and is dropped.
-     */
-    private function heard(?string $message): void
-    {
-        $report = is_null($message) ? null : json_decode($message, true);
-        if (! is_array($report) || ! is_string($report['event'] ?? null)) {
-            return;
-        }
-
-        if (is_int($report['position'] ?? null) || is_float($report['position'] ?? null)) {
-            $this->at = max(0.0, (float) $report['position']);
-        }
-        $duration = $report['duration'] ?? null;
-        $this->length = (is_int($duration) || is_float($duration)) && $duration > 0 ? (float) $duration : null;
-
-        match ($report['event']) {
-            'playing' => $this->playing(),
-            'pause' => $this->paused(),
-            'ended' => $this->ended(),
-            'error' => $this->failed(is_string($report['error'] ?? null) && $report['error'] !== '' ? $report['error'] : null),
-            default => null,
-        };
-    }
-
-    /** Run $script on the element now, or once the page has loaded. */
-    private function tell(string $script): void
-    {
-        if ($this->ready) {
-            Rsystem_web_view_run_javascript($this->control, $script, null, null);
-        } else {
-            $this->waiting[] = $script;
-        }
     }
 
     protected function applySource(?string $url): void
     {
-        $this->ready = false;
-        $this->waiting = [];
-        $this->at = 0.0;
-        $this->length = null;
-
-        if (is_null($url) || ! preg_match('#^https?://#i', $url)) {
-            Rsystem_web_view_load_html($this->control, '', null);
-            is_null($url) || $this->failed(self::NO_FILES);
-
-            return;
-        }
-
-        Rsystem_web_view_load_html($this->control, $this->page($url), self::originOf($url));
-    }
-
-    /**
-     * The page: the element filling a black page, the picture whole, and the script that
-     * reports its events.
-     */
-    private function page(string $url): string
-    {
-        $src = htmlspecialchars($url, ENT_QUOTES | ENT_HTML5);
-        $flags = implode(' ', array_keys(array_filter(['controls' => $this->controls, 'muted' => $this->muted, 'loop' => $this->looping])));
-
-        return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>'
-            .'html,body{margin:0;height:100%;overflow:hidden;background:#000}'
-            .'video{display:block;width:100%;height:100%;object-fit:contain}'
-            .'</style></head><body>'
-            ."<video id=\"player\" src=\"{$src}\" preload=\"metadata\" playsinline {$flags}></video>"
-            .'<script>(function(){var v=document.getElementById("player");'
-            .'function say(e,x){var d=v.duration;window.raven.postMessage(JSON.stringify({event:e,position:v.currentTime,duration:isFinite(d)?d:null,error:x||null}));}'
-            .'["playing","ended","loadedmetadata","durationchange","timeupdate","seeked"].forEach(function(e){v.addEventListener(e,function(){say(e);});});'
-            .'v.addEventListener("pause",function(){if(!v.ended&&!(v.currentTime>=v.duration)){say("pause");}});'
-            .'v.addEventListener("error",function(){var m=v.error;say("error",m?(m.message||("Media error "+m.code+".")):null);});'
-            .'})();</script></body></html>';
-    }
-
-    /** A stream's origin: what the page resolves against, and the origin it has. */
-    private static function originOf(string $url): ?string
-    {
-        $parts = parse_url($url);
-
-        return isset($parts['scheme'], $parts['host'])
-            ? $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '').'/'
-            : null;
+        $this->player->load($url, $this->muted, $this->looping, $this->controls);
     }
 
     protected function applyPlay(): void
     {
-        $this->tell('document.getElementById("player").play().catch(function(){});');
+        $this->player->play();
     }
 
     protected function applyPause(): void
     {
-        $this->tell('document.getElementById("player").pause();');
+        $this->player->pause();
     }
 
     protected function applySeek(float $seconds): void
     {
-        $this->at = $seconds;
-        $this->tell('document.getElementById("player").currentTime='.json_encode($seconds).';');
+        $this->player->seek($seconds);
     }
 
     protected function applyMuted(bool $muted): void
     {
-        $this->tell('document.getElementById("player").muted='.($muted ? 'true' : 'false').';');
+        $this->player->setMuted($muted);
     }
 
     protected function applyLoop(bool $loop): void
     {
-        $this->tell('document.getElementById("player").loop='.($loop ? 'true' : 'false').';');
+        $this->player->setLoop($loop);
     }
 
     protected function applyControls(bool $controls): void
     {
-        $this->tell('document.getElementById("player").controls='.($controls ? 'true' : 'false').';');
+        $this->player->setControls($controls);
     }
 
     protected function readPosition(): float
     {
-        return $this->at;
+        return $this->player->position();
     }
 
     protected function readDuration(): ?float
     {
-        return $this->length;
+        return $this->player->duration();
     }
 
-    private static function text(?string $text): ?string
+    /** The player the driver made for this view; null when it has none here. */
+    public function player(): ?RavenVideoPlayer
     {
-        return is_null($text) || $text === '' ? null : $text;
+        return $this->player;
+    }
+
+    public function videoPlaying(): void
+    {
+        $this->playing();
+        $this->watchShown(! $this->isRemoved());
+    }
+
+    public function videoPaused(): void
+    {
+        $this->watchShown(false);
+        $this->paused();
+    }
+
+    public function videoEnded(): void
+    {
+        $this->watchShown(false);
+        $this->ended();
+    }
+
+    public function videoFailed(?string $reason): void
+    {
+        $this->watchShown(false);
+        $this->failed($reason);
+    }
+
+    public function videoMuted(bool $muted): void
+    {
+        if (! $this->isRemoved()) {
+            $this->setMuted($muted);
+        }
+    }
+
+    /**
+     * After each pump: the player shows the frame due now (a player whose widget draws its own
+     * does nothing).
+     *
+     * @internal RavenWindow
+     */
+    public function frame(): void
+    {
+        $this->isRemoved() || $this->player?->frame();
+    }
+
+    /**
+     * Pause when the view or a container above it is no longer visible.
+     *
+     * @internal RavenWindow
+     */
+    public function checkShown(): void
+    {
+        if ($this->isRemoved()) {
+            $this->watchShown(false);
+
+            return;
+        }
+
+        for ($widget = $this->native; $widget !== 0 && $widget !== R_INVALID_ID; $widget = Rwidget_get_parent($widget)) {
+            if (Rwidget_get_visibility($widget) !== R_VISIBLE) {
+                $this->watchShown(false);
+                $this->pause();
+
+                return;
+            }
+        }
+    }
+
+    private function watchShown(bool $on): void
+    {
+        if ($on === $this->watching_shown) {
+            return;
+        }
+
+        $this->watching_shown = $on;
+        /** @var RavenWindow $window */
+        $window = $this->window();
+        $on ? $window->watchShown($this) : $window->unwatchShown($this);
+    }
+
+    /**
+     * The driver, asked for once; null when it cannot be made on this system.
+     */
+    private function driver(): ?RavenVideoDriver
+    {
+        if (! $this->asked) {
+            $this->asked = true;
+            /** @var RavenWindow $window */
+            $window = $this->window();
+            try {
+                $this->driver = $window->adapter()->video()->driver();
+            } catch (VideoDriverUnsupported) {
+                $this->driver = null;
+            }
+        }
+
+        return $this->driver;
     }
 }

@@ -12,3 +12,8 @@ okf_version: "0.2"
 # API
 
 * [Config](api/config.md) - config/raven.php keys read by the driver and the toolkit.
+
+# Design
+
+* [Video](design/video.md) - Approved, built: a video manager with drivers in this package and one built-in driver, 'webview' (Raven's system web view, made on macOS only); a view that pauses when it stops being shown; the build stages.
+* [Video on Linux - the gstreamer driver](design/video-gstreamer.md) - Draft, waiting for approval: GStreamer's playbin into an appsink, the newest frame to a Raven viewport's texture after each pump, a control bar of Raven's own; measured on Ubuntu 24.04.

@@ -83,4 +83,25 @@ return [
 
     'theme' => env('RAVEN_THEME'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Video
+    |--------------------------------------------------------------------------
+    |
+    | The driver a video view's player comes from. "webview" plays in
+    | Raven's system web view, which Raven has on macOS alone: elsewhere
+    | the driver refuses to load and a video view has no player.
+    | "gstreamer" plays through a GStreamer playbin into a viewport's
+    | texture, with ext-gstreamer and jovian/venusian-gstreamer, on Linux
+    | and macOS. Another package or the app adds a driver with the video
+    | manager's extend().
+    |
+    | Supported: "webview" (macOS), "gstreamer"
+    |
+    */
+
+    'video' => [
+        'driver' => env('RAVEN_VIDEO_DRIVER', device_os_family() === 'linux' ? 'gstreamer' : 'webview'),
+    ],
+
 ];

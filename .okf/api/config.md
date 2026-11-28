@@ -26,6 +26,7 @@ Merged under `raven` by `VenusianRavenServiceProvider` and published as `config/
 | `raven.backend` | `env('RAVEN_BACKEND', 'vulkan')` | `vulkan` (MoltenVK on macOS) or `null` (lays out, draws nothing) |
 | `raven.headless` | `env('RAVEN_HEADLESS', false)` | Raven's null platform: no OS window opens |
 | `raven.ui_scale` | `env('RAVEN_UI_SCALE', 0.0)` | a scale on top of the monitor's; 0 keeps Raven's 1.0 |
+| `raven.video.driver` | `'webview'` | the video manager's default driver: `webview` (Raven's system web view; throws off macOS) ([Video](/design/video.md)) |
 | `raven.theme` | `env('RAVEN_THEME')` | a built-in theme (`Dark`, `Light`, `GlassDark`, `GlassLight`, `HighContrastDark`, `HighContrastLight`) or a theme XML path; null keeps Raven's `Dark` |
 
 [^config]: config/raven.php

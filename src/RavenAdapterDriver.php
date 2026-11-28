@@ -7,6 +7,7 @@ use RuntimeException;
 use Voyager\Contracts\Core\FrameworkCore;
 use Surface\Toolkits\Drivers\ToolkitAdapterDriver;
 use Jovian\Toolkits\Raven\Menus\RavenMenuBar;
+use Jovian\Toolkits\Raven\Video\RavenVideoManager;
 use Surface\Contracts\Toolkits\UI\TKRow;
 use Surface\Contracts\Toolkits\UI\TKFixed;
 use Surface\Contracts\Toolkits\UI\TKFlow;
@@ -112,6 +113,16 @@ class RavenAdapterDriver extends ToolkitAdapterDriver
         TKWebView::class => RavenWebView::class,
         TKVideo::class => RavenVideo::class,
     ];
+
+    private ?RavenVideoManager $video = null;
+
+    /**
+     * The players this toolkit's videos are made with, made the first time a video asks.
+     */
+    public function video(): RavenVideoManager
+    {
+        return $this->video ??= new RavenVideoManager($this->app);
+    }
 
     public function __construct(
         FrameworkCore $app

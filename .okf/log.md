@@ -1,7 +1,12 @@
 # Log
 
+## 2026-11-28
+
+* **Creation**: [Video on Linux - the gstreamer driver](/design/video-gstreamer.md): a draft design, waiting for approval. On Linux Raven has no web view, so a video view has no player; the design adds a `gstreamer` driver (jovian/venusian-gstreamer's playbin into an appsink, the newest RGBA frame to a viewport's texture after each pump, the viewport realtime while it plays) and a control bar. Measured on Ubuntu 24.04: 1280 x 720 at 30 fps with sound, 13% of one core. No code yet.
+
 ## 2026-11-27
 
+* **New**: [Video](/design/video.md), approved and built: a video manager with drivers in this package (`raven.video.driver`, [Config](/api/config.md)), the `webview` driver today's `RavenVideo` moved (throws `VideoDriverUnsupported` off macOS; each load numbered, a report from an earlier one dropped; a mute made in the page is the view's). `RavenVideo` catches that one class and has no player; while it plays, `RavenWindow::settle()` asks it whether it is still shown and it pauses when not. [UI primitives](/architecture/ui-primitives.md). `VideoManagerTest` (5, one Linux-only) and `VideoTest` (12): headless 8 passed and 9 skipped (no system web view), on Raven's Cocoa platform with `vulkan` 11 passed and 1 skipped (the null-renderer case), NTS and ZTS.
 * **Update**: [UI primitives](/architecture/ui-primitives.md): `RavenVideo` for topside's `TKVideo` (topside adb4852), a `<video>` element in Raven's system web view, streams only (a page reads files of its own folder alone); no new bindings. `tests/Windowless/VideoTest.php` with fixtures served by PHP's built-in server with byte ranges; headless 47 passed and 5 skipped (no system web view under the null renderer), the player cases 6 passed with the `vulkan` backend, NTS and ZTS.
 * **Update**: [UI primitives](/architecture/ui-primitives.md): a dropdown's option icons and icon-only face (topside 1a701c6): with an icon, or icon-only, a Raven button with the selected icon and the chevron, opening a standalone Raven menu of the options with their icons. The file-or-Raven icon moves to `UI/Support/RavenIcon`, shared with the button. Windowless 45 on NTS and ZTS.
 

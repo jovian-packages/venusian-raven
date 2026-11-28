@@ -13,7 +13,11 @@ Venusian Raven is the Raven toolkit driver for Venusian Topside: it starts Raven
 
 Raven is a retained-mode GUI toolkit in C with its own Vulkan renderer and native Cocoa, X11 and Wayland windows. Want an app that looks the same everywhere and draws every pixel itself? Write your view once with Topside and Venusian Raven gives you buttons, text inputs and areas, tables, lists and trees, split and tab views, dialogs, the clipboard, and a menu bar with shortcuts and enabled states, themed Dark, Light, Glass or High Contrast, or from your own theme file.
 
-Linux and macOS. Raven loads the Vulkan loader itself (MoltenVK on macOS). Prefer a native toolkit? Reach for `jovian/venusian-qt`, `jovian/venusian-gtk` or `jovian/venusian-appkit` and keep the same views.
+Linux and macOS. Raven loads the Vulkan loader itself (MoltenVK on macOS).
+
+Need video? A video view plays an https URL through the player you pick in config. The default plays it in Raven's system web view on macOS; Raven has no web view on Linux, so there the driver refuses to load and a video view answers every source with a failure.
+
+Prefer a native toolkit? Reach for `jovian/venusian-qt`, `jovian/venusian-gtk` or `jovian/venusian-appkit` and keep the same views.
 
 > **Built with AI assistance.** This package was developed LLM-assisted — not vibe-coded. Generated code was deliberately prompted and reviewed by a professional software engineer. See [AI-assisted development](#ai-assisted-development).
 
