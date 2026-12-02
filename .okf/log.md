@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-02
+
+* **New**: [UI primitives](/architecture/ui-primitives.md): `RavenCanvas`, a Raven viewport that shows a topside canvas's frame from its memory: no texture until the first frame, then one texture made from the memory's address and updated by it; rows of exactly width x 4 bytes or a `ToolkitException`; its size asked after every pump. Registered for `TKCanvas` in `RavenAdapterDriver`. Run by the Windowless suite's null renderer: `tests/Windowless/CanvasTest.php`, 8 passed.
+
 ## 2026-11-28
 
 * **CI**: `.github/workflows/tests.yml` builds ext-gstreamer from its `0.11.x` branch next to ext-raven, and installs GStreamer (Homebrew's `gstreamer` on macOS; the `libgstreamer*-dev`, plugins-base, good and libav packages on Ubuntu 24.04, whose GStreamer 1.24.2 is ext-gstreamer's floor). `require-dev` has jovian/venusian-gstreamer, which requires ext-gstreamer, so `composer update` failed with ext-gstreamer missing; the `gstreamer` video driver's cases play an H.264 clip and an AAC tone.

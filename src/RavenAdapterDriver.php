@@ -68,6 +68,8 @@ use Surface\Contracts\Toolkits\UI\TKSegmentedControl;
 use Jovian\Toolkits\Raven\UI\RavenSegmentedControl;
 use Surface\Contracts\Toolkits\UI\TKImage;
 use Jovian\Toolkits\Raven\UI\RavenImage;
+use Surface\Contracts\Toolkits\UI\TKCanvas;
+use Jovian\Toolkits\Raven\UI\RavenCanvas;
 use Surface\Contracts\Toolkits\UI\TKWebView;
 use Surface\Contracts\Toolkits\UI\TKVideo;
 use Jovian\Toolkits\Raven\UI\RavenWebView;
@@ -112,6 +114,7 @@ class RavenAdapterDriver extends ToolkitAdapterDriver
         TKTextArea::class => RavenTextArea::class,
         TKWebView::class => RavenWebView::class,
         TKVideo::class => RavenVideo::class,
+        TKCanvas::class => RavenCanvas::class,
     ];
 
     private ?RavenVideoManager $video = null;
